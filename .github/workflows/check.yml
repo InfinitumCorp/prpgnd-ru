@@ -1,0 +1,32 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  shellcheck:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/*.sh
+      - name: site.env has every setting
+        run: |
+          set -euo pipefail
+          . ./site.env
+          : "${NAME:?}" "${TITLE:?}" "${SOURCE_REPO:?}" "${SOURCE_SHA:?}" "${BUILD:?}" "${HOST:?}" "${SSH_HOST:?}"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "SOURCE_SHA must be a full commit SHA"; exit 1; }
+  live:
+    # Checks the public site from GitHub's network (outside Russia). Manual only.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check.sh
